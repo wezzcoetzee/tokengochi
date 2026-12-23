@@ -2,11 +2,9 @@
 
 A macOS menu-bar virtual pet that *is* your Claude usage. Session usage feeds it, weekly usage keeps it happy, and neglect (wasting your session window) leaves a mess you can only clean by coming back and using Claude.
 
-<p align="center">
-  <img src="assets/screenshot-classic.png" width="280" alt="Classic skin" />
-  &nbsp;&nbsp;
-  <img src="assets/screenshot-claude.png" width="280" alt="Claude skin" />
-</p>
+| Thriving | Claude skin | Pika skin | Neglected | Built-in help |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="screenshots/raw/mac/healthy.png" width="180" alt="Classic pet thriving at 64% session usage" /> | <img src="screenshots/raw/mac/claude.png" width="180" alt="Claude skin at 97% weekly usage" /> | <img src="screenshots/raw/mac/pika.png" width="180" alt="Pika skin at 88% session usage" /> | <img src="screenshots/raw/mac/neglected.png" width="180" alt="Sick pet surrounded by four messes" /> | <img src="screenshots/raw/mac/help.png" width="180" alt="Help panel explaining each mood" /> |
 
 ## Install
 
@@ -68,6 +66,14 @@ swift test -Xswiftc -F -Xswiftc "$FW" -Xlinker -rpath -Xlinker "$FW" -Xlinker -r
 It lives in the menu bar (no Dock icon). It shows "no data yet" until a Claude Code session writes a snapshot.
 
 To have it start automatically when you log in, open the menu and turn on **Launch at login**. This registers the app as a macOS login item (via `SMAppService`); you can also see and toggle it under System Settings → General → Login Items. Launch-at-login requires the installed `.app` bundle — it has no effect when running the bare `.build/release/Tokengochi` binary.
+
+## Update the screenshots
+
+```sh
+screenshots/capture.sh
+```
+
+This builds a debug app, launches it with demo data in each state, and writes the window captures to `screenshots/raw/mac/`. Your terminal needs Screen Recording permission.
 
 ## Package for distribution
 

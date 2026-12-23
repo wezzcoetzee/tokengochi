@@ -24,6 +24,7 @@
                 startShowingSettings: screen == "settings")
             let hosting = NSHostingController(rootView: content.frame(width: 300))
             hosting.sizingOptions = [.preferredContentSize]
+            hosting.safeAreaRegions = []
             let window = NSWindow(contentViewController: hosting)
             window.styleMask = [.titled, .fullSizeContentView]
             window.titlebarAppearsTransparent = true
