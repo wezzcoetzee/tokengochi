@@ -13,7 +13,8 @@ final class LoginItemManager: ObservableObject {
     }
 
     func refresh() {
-        isEnabled = service.status == .enabled
+        let enabled = service.status == .enabled
+        if isEnabled != enabled { isEnabled = enabled }
     }
 
     func setEnabled(_ enabled: Bool) {

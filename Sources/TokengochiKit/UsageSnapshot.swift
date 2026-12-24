@@ -28,14 +28,17 @@ public struct UsageSnapshot: Codable, Equatable {
         self.updatedAt = updatedAt
     }
 
+    private static let decoder = JSONDecoder()
+    private static let encoder = JSONEncoder()
+
     public static func load() -> UsageSnapshot? {
         guard let data = try? Data(contentsOf: AppPaths.snapshotFile) else { return nil }
-        return try? JSONDecoder().decode(UsageSnapshot.self, from: data)
+        return try? decoder.decode(UsageSnapshot.self, from: data)
     }
 
     public func save() throws {
         try AppPaths.ensureSupportDirectory()
-        let data = try JSONEncoder().encode(self)
+        let data = try Self.encoder.encode(self)
         try data.write(to: AppPaths.snapshotFile, options: .atomic)
     }
 }

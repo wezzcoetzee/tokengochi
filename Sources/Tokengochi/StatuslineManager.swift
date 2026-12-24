@@ -29,9 +29,10 @@ final class StatuslineManager: ObservableObject {
     }
 
     func refresh() {
-        isEnabled = StatuslineWiring.isWired(command: currentCommand()) { path in
+        let wired = StatuslineWiring.isWired(command: currentCommand()) { path in
             try? String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8)
         }
+        if isEnabled != wired { isEnabled = wired }
     }
 
     func enableIfNeeded() {

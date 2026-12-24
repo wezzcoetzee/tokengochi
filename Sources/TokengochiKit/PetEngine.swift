@@ -74,7 +74,7 @@ public enum Mood: String {
     }
 }
 
-public struct Vitals {
+public struct Vitals: Equatable {
     public let session: Double
     public let weekly: Double
     public let context: Double

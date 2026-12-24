@@ -5,14 +5,17 @@ struct CreatureView: View {
     let vitals: Vitals
     var skin: PetSkin = .classic
     var animationTier: AnimationTier? = nil
+    var isPaused: Bool = false
 
     private var activeTier: AnimationTier { animationTier ?? vitals.animationTier }
+
+    private var shouldAnimate: Bool {
+        !reduceMotion && !isPaused && !vitals.isDead && activeTier != .dormant
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var lcdBackground: Color { Phosphor.screenBackground(for: skin) }
-
-    private var blobColor: Color { Phosphor.body(for: vitals.mood, skin: skin) }
 
     var body: some View {
         ZStack {
@@ -66,11 +69,15 @@ struct CreatureView: View {
 
     @ViewBuilder
     private var sprite: some View {
-        if reduceMotion {
-            creatureCanvas(blink: false)
-                .frame(height: Metric.screenSpriteBand)
+        if !shouldAnimate {
+            CreatureSpriteCanvas(
+                skin: skin, mood: vitals.mood, weight: vitals.weight,
+                isDead: vitals.isDead, blink: false
+            )
+            .equatable()
+            .frame(height: Metric.screenSpriteBand)
         } else {
-            TimelineView(.animation) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: isPaused)) { timeline in
                 let motion = SpriteMotion(
                     tier: activeTier,
                     time: timeline.date.timeIntervalSinceReferenceDate)
@@ -78,77 +85,18 @@ struct CreatureView: View {
                     if let sparklePhase = motion.sparklePhase {
                         sparkles(phase: sparklePhase)
                     }
-                    creatureCanvas(blink: motion.blink)
-                        .scaleEffect(x: motion.scaleX, y: motion.scaleY, anchor: .bottom)
-                        .rotationEffect(.degrees(motion.rotation), anchor: .bottom)
-                        .offset(x: motion.offsetX, y: motion.offsetY)
+                    CreatureSpriteCanvas(
+                        skin: skin, mood: vitals.mood, weight: vitals.weight,
+                        isDead: vitals.isDead, blink: motion.blink
+                    )
+                    .equatable()
+                    .scaleEffect(x: motion.scaleX, y: motion.scaleY, anchor: .bottom)
+                    .rotationEffect(.degrees(motion.rotation), anchor: .bottom)
+                    .offset(x: motion.offsetX, y: motion.offsetY)
                 }
                 .frame(height: Metric.screenSpriteBand)
             }
         }
-    }
-
-    private func creatureCanvas(blink: Bool) -> some View {
-        Canvas { context, size in
-            let rows = CreatureFace.bodyRows(skin: skin)
-            let cols = 16
-            let cell = 4.3 + vitals.weight * 1.5
-            let spriteW = Double(cols) * cell
-            let spriteH = Double(rows.count) * cell
-            let ox = (size.width - spriteW) / 2
-            let oy = (size.height - spriteH) / 2
-
-            func fill(_ c: Int, _ r: Int, _ color: Color) {
-                let rect = CGRect(
-                    x: ox + Double(c) * cell, y: oy + Double(r) * cell,
-                    width: cell + 0.6, height: cell + 0.6)
-                context.fill(Path(rect), with: .color(color))
-            }
-
-            for (r, line) in rows.enumerated() {
-                for (c, ch) in line.enumerated() where ch == "#" {
-                    fill(c, r, blobColor)
-                }
-            }
-
-            if vitals.isDead {
-                drawDeadFace(in: context, cell: cell, ox: ox, oy: oy)
-                return
-            }
-
-            for eye in CreatureFace.eyeCells(skin: skin, mood: vitals.mood, blink: blink) {
-                fill(eye.col, eye.row, lcdBackground)
-            }
-            for mouth in CreatureFace.mouthCells(skin: skin, mood: vitals.mood) {
-                fill(mouth.col, mouth.row, lcdBackground)
-            }
-        }
-    }
-
-    private func drawDeadFace(in context: GraphicsContext, cell: Double, ox: Double, oy: Double) {
-        let eyes = CreatureFace.eyeCells(skin: skin, mood: .thriving, blink: false)
-        let clusters = [eyes.filter { $0.col < 8 }, eyes.filter { $0.col >= 8 }]
-        for cluster in clusters where !cluster.isEmpty {
-            let cols = cluster.map(\.col), rows = cluster.map(\.row)
-            let x0 = ox + Double(cols.min()!) * cell
-            let x1 = ox + Double(cols.max()! + 1) * cell
-            let y0 = oy + Double(rows.min()!) * cell
-            let y1 = oy + Double(rows.max()! + 1) * cell
-            var cross = Path()
-            cross.move(to: CGPoint(x: x0, y: y0)); cross.addLine(to: CGPoint(x: x1, y: y1))
-            cross.move(to: CGPoint(x: x1, y: y0)); cross.addLine(to: CGPoint(x: x0, y: y1))
-            context.stroke(
-                cross, with: .color(lcdBackground),
-                style: StrokeStyle(lineWidth: cell * 0.7, lineCap: .round))
-        }
-
-        var mouth = Path()
-        let mouthY = oy + 9 * cell + cell / 2
-        mouth.move(to: CGPoint(x: ox + 6 * cell, y: mouthY))
-        mouth.addLine(to: CGPoint(x: ox + 10 * cell, y: mouthY))
-        context.stroke(
-            mouth, with: .color(lcdBackground),
-            style: StrokeStyle(lineWidth: cell * 0.6, lineCap: .round))
     }
 
     private func sparkles(phase: Double) -> some View {
@@ -156,6 +104,7 @@ struct CreatureView: View {
             let spots: [(x: Double, y: Double, offset: Double)] = [
                 (0.12, 0.20, 0.0), (0.88, 0.26, 1.3), (0.22, 0.78, 2.2), (0.82, 0.72, 0.8),
             ]
+            let accent = Phosphor.accent(for: skin)
             for spot in spots {
                 let twinkle = (sin(phase * 3 + spot.offset) + 1) / 2
                 guard twinkle > 0.45 else { continue }
@@ -164,28 +113,107 @@ struct CreatureView: View {
                 let rect = CGRect(
                     x: center.x - radius, y: center.y - radius,
                     width: radius * 2, height: radius * 2)
-                context.fill(Path(ellipseIn: rect), with: .color(Phosphor.accent(for: skin).opacity(twinkle)))
+                context.fill(Path(ellipseIn: rect), with: .color(accent.opacity(twinkle)))
             }
         }
     }
 
     private var scanlines: some View {
-        GeometryReader { geometry in
-            Path { path in
-                var y: CGFloat = 0
-                while y < geometry.size.height {
-                    path.move(to: CGPoint(x: 0, y: y))
-                    path.addLine(to: CGPoint(x: geometry.size.width, y: y))
-                    y += 4
-                }
-            }
+        ScanlinesShape()
             .stroke(Phosphor.scanline, lineWidth: 2)
-        }
     }
 
     private func meter(_ label: String, _ value: Double) -> String {
         let filled = max(0, min(10, Int((value / 10).rounded())))
         return label + " " + String(repeating: "█", count: filled) + String(repeating: "░", count: 10 - filled)
+    }
+}
+
+private struct CreatureSpriteCanvas: View, Equatable {
+    let skin: PetSkin
+    let mood: Mood
+    let weight: Double
+    let isDead: Bool
+    let blink: Bool
+
+    var body: some View {
+        let lcdBackground = Phosphor.screenBackground(for: skin)
+        let blobColor = Phosphor.body(for: mood, skin: skin)
+
+        Canvas { context, size in
+            let rows = CreatureFace.bodyRows(skin: skin)
+            let cols = 16
+            let cell = 4.3 + weight * 1.5
+            let spriteW = Double(cols) * cell
+            let spriteH = Double(rows.count) * cell
+            let ox = (size.width - spriteW) / 2
+            let oy = (size.height - spriteH) / 2
+            let cellSize = cell + 0.6
+
+            var bodyPath = Path()
+            for (r, line) in rows.enumerated() {
+                let y = oy + Double(r) * cell
+                for (c, ch) in line.enumerated() where ch == "#" {
+                    bodyPath.addRect(CGRect(x: ox + Double(c) * cell, y: y, width: cellSize, height: cellSize))
+                }
+            }
+            context.fill(bodyPath, with: .color(blobColor))
+
+            if isDead {
+                drawDeadFace(in: context, cell: cell, ox: ox, oy: oy, color: lcdBackground)
+                return
+            }
+
+            var facePath = Path()
+            for eye in CreatureFace.eyeCells(skin: skin, mood: mood, blink: blink) {
+                facePath.addRect(CGRect(x: ox + Double(eye.col) * cell, y: oy + Double(eye.row) * cell, width: cellSize, height: cellSize))
+            }
+            for mouth in CreatureFace.mouthCells(skin: skin, mood: mood) {
+                facePath.addRect(CGRect(x: ox + Double(mouth.col) * cell, y: oy + Double(mouth.row) * cell, width: cellSize, height: cellSize))
+            }
+            context.fill(facePath, with: .color(lcdBackground))
+        }
+    }
+
+    private func drawDeadFace(in context: GraphicsContext, cell: Double, ox: Double, oy: Double, color: Color) {
+        let eyes = CreatureFace.eyeCells(skin: skin, mood: .thriving, blink: false)
+        let clusters = [eyes.filter { $0.col < 8 }, eyes.filter { $0.col >= 8 }]
+        var crosses = Path()
+        for cluster in clusters where !cluster.isEmpty {
+            let cols = cluster.map(\.col), rows = cluster.map(\.row)
+            let x0 = ox + Double(cols.min()!) * cell
+            let x1 = ox + Double(cols.max()! + 1) * cell
+            let y0 = oy + Double(rows.min()!) * cell
+            let y1 = oy + Double(rows.max()! + 1) * cell
+            crosses.move(to: CGPoint(x: x0, y: y0))
+            crosses.addLine(to: CGPoint(x: x1, y: y1))
+            crosses.move(to: CGPoint(x: x1, y: y0))
+            crosses.addLine(to: CGPoint(x: x0, y: y1))
+        }
+        context.stroke(
+            crosses, with: .color(color),
+            style: StrokeStyle(lineWidth: cell * 0.7, lineCap: .round))
+
+        var mouth = Path()
+        let mouthY = oy + 9 * cell + cell / 2
+        mouth.move(to: CGPoint(x: ox + 6 * cell, y: mouthY))
+        mouth.addLine(to: CGPoint(x: ox + 10 * cell, y: mouthY))
+        context.stroke(
+            mouth, with: .color(color),
+            style: StrokeStyle(lineWidth: cell * 0.6, lineCap: .round))
+    }
+}
+
+private struct ScanlinesShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        var y: CGFloat = 0
+        while y < rect.height {
+            path.move(to: CGPoint(x: 0, y: y))
+            path.addLine(to: CGPoint(x: rect.width, y: y))
+            y += 4
+        }
+        return path
     }
 }
 

@@ -46,9 +46,12 @@ public struct PetState: Codable, Equatable {
         hasDiedOnce = try container.decodeIfPresent(Bool.self, forKey: .hasDiedOnce) ?? false
     }
 
+    private static let decoder = JSONDecoder()
+    private static let encoder = JSONEncoder()
+
     public static func load() -> PetState {
         guard let data = try? Data(contentsOf: AppPaths.petStateFile),
-            let state = try? JSONDecoder().decode(PetState.self, from: data)
+            let state = try? decoder.decode(PetState.self, from: data)
         else {
             return PetState()
         }
@@ -57,7 +60,7 @@ public struct PetState: Codable, Equatable {
 
     public func save() {
         try? AppPaths.ensureSupportDirectory()
-        if let data = try? JSONEncoder().encode(self) {
+        if let data = try? Self.encoder.encode(self) {
             try? data.write(to: AppPaths.petStateFile, options: .atomic)
         }
     }

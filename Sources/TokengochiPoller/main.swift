@@ -17,6 +17,7 @@ func readAccessToken() throws -> String {
     process.standardError = FileHandle.nullDevice
     try process.run()
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    try? pipe.fileHandleForReading.close()
     process.waitUntilExit()
     guard process.terminationStatus == 0 else {
         throw PollerError(description: "no Claude credentials in Keychain (is Claude Code / T3 Code signed in?)")
@@ -36,9 +37,17 @@ func fetchUsage(token: String) throws -> [String: Any] {
     request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
     request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
 
+    let config = URLSessionConfiguration.ephemeral
+    config.urlCache = nil
+    config.requestCachePolicy = .reloadIgnoringLocalCacheData
+    config.httpCookieStorage = nil
+    config.urlCredentialStorage = nil
+    let session = URLSession(configuration: config)
+    defer { session.finishTasksAndInvalidate() }
+
     var result: Result<[String: Any], Error>!
     let semaphore = DispatchSemaphore(value: 0)
-    URLSession.shared.dataTask(with: request) { data, response, error in
+    session.dataTask(with: request) { data, response, error in
         defer { semaphore.signal() }
         if let error { result = .failure(error); return }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
