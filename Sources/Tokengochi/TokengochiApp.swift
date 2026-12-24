@@ -4,13 +4,12 @@ import TokengochiKit
 @main
 struct TokengochiApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var store = UsageStore()
+    @State private var store = UsageStore()
     @StateObject private var poller = PollerManager()
 
     var body: some Scene {
         MenuBarExtra {
             MenuContentView(store: store, poller: poller)
-                .task { poller.enableIfNeeded() }
         } label: {
             let vitals = store.vitals
             if vitals.isDead {
@@ -40,5 +39,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         #endif
         NSApp.setActivationPolicy(.accessory)
+        PollerManager.enableIfNeededOnLaunch()
     }
 }

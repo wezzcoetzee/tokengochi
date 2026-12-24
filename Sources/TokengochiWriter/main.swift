@@ -30,8 +30,12 @@ try? snapshot.save()
 let passthrough = ProcessInfo.processInfo.environment["TOKENGOCHI_PASSTHROUGH_CMD"]
 if let passthrough, !passthrough.isEmpty {
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = ["-c", passthrough]
+    if FileManager.default.isExecutableFile(atPath: passthrough) {
+        process.executableURL = URL(fileURLWithPath: passthrough)
+    } else {
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", passthrough]
+    }
     let stdinPipe = Pipe()
     process.standardInput = stdinPipe
     do {

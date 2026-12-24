@@ -2,7 +2,7 @@ import SwiftUI
 import TokengochiKit
 
 struct MenuContentView: View {
-    @ObservedObject var store: UsageStore
+    var store: UsageStore
     @ObservedObject var poller: PollerManager
     var startShowingHelp = false
     var startShowingSettings = false
@@ -10,6 +10,7 @@ struct MenuContentView: View {
     @StateObject private var statusline = StatuslineManager()
     @State private var showingHelp = false
     @State private var showingSettings = false
+    @State private var didCheckStatuslineOnLaunch = false
     @State private var titleTapCount = 0
     @State private var lastTitleTapAt = Date.distantPast
     @State private var petHintsRevealed = false
@@ -93,14 +94,27 @@ struct MenuContentView: View {
         .onChange(of: showingHelp) { _, showing in
             if !showing { petHintsRevealed = false }
         }
+        .onChange(of: showingSettings) { _, showing in
+            if showing {
+                poller.refresh()
+                loginItem.refresh()
+                statusline.refresh()
+            }
+        }
         .onAppear {
             showingHelp = startShowingHelp
             showingSettings = startShowingSettings
             petHintsRevealed = false
             store.setActive(true)
-            poller.refresh()
-            loginItem.refresh()
-            statusline.enableIfNeeded()
+            if !didCheckStatuslineOnLaunch {
+                didCheckStatuslineOnLaunch = true
+                statusline.enableIfNeeded()
+            }
+            if startShowingSettings {
+                poller.refresh()
+                loginItem.refresh()
+                statusline.refresh()
+            }
         }
         .onDisappear { store.setActive(false) }
     }
@@ -187,7 +201,6 @@ struct MenuContentView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .onAppear { poller.refresh() }
     }
 
     private var statuslineRow: some View {
@@ -214,7 +227,6 @@ struct MenuContentView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .onAppear { statusline.enableIfNeeded() }
     }
 
     private var launchAtLoginRow: some View {
@@ -237,7 +249,6 @@ struct MenuContentView: View {
                     .foregroundStyle(.red)
             }
         }
-        .onAppear { loginItem.refresh() }
     }
 
     @ViewBuilder
@@ -251,7 +262,7 @@ struct MenuContentView: View {
 
     private var deadBody: some View {
         VStack(alignment: .leading, spacing: Metric.lg) {
-            CreatureView(vitals: store.vitals, skin: .classic, animationTier: .dormant)
+            CreatureView(vitals: store.vitals, skin: .classic, animationTier: .dormant, isPaused: true)
 
             VStack(alignment: .leading, spacing: Metric.sm) {
                 Text("Your Tokengochi died.")
@@ -278,7 +289,9 @@ struct MenuContentView: View {
 
     private var aliveBody: some View {
         VStack(alignment: .leading, spacing: Metric.lg) {
-            CreatureView(vitals: store.vitals, skin: effectiveSkin, animationTier: effectiveAnimationTier)
+            CreatureView(
+                vitals: store.vitals, skin: effectiveSkin,
+                animationTier: effectiveAnimationTier, isPaused: !store.isActive)
 
             VStack(spacing: Metric.sm) {
                 statRow("Session", store.vitals.session, detail: store.sessionResetText)
